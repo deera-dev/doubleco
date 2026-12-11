@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
+import { directPrinterFor, printRaw } from '@/shared/lib/direct-print'
 import {
   isBluetoothAvailable,
   PrintCancelledError,
@@ -30,8 +31,10 @@ interface WorkOrderLabelDialogProps {
 }
 
 /**
- * Mini WO label (40 × 30 mm) on a Bluetooth label printer, the same way deeraindonesia prints its
- * product labels: one label per WO, the code big and all its sizes small below.
+ * Mini WO label (40 × 30 mm), one per WO: the code big and all its sizes small below. On a PC where
+ * a label printer is chosen for direct printing it goes over the USB cable through QZ Tray;
+ * anywhere else over Bluetooth, the way deeraindonesia prints its product labels. Both send the
+ * same TSPL commands.
  */
 export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelDialogProps) {
   const code = labelCode(workOrderNumber)
@@ -39,6 +42,7 @@ export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelD
   const [copies, setCopies] = useState(1)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const usbPrinter = open ? directPrinterFor('label') : null
   const preview = useMemo(
     () => (open ? workOrderLabelDataUrl({ code, sizes }) : null),
     [open, code, sizes],
@@ -50,8 +54,19 @@ export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelD
     try {
       if (copies === 0) throw new Error('Jumlah label masih 0.')
       const job = buildTsplJob(workOrderLabelBitmap({ code, sizes }), copies)
-      await sendToPrinter(job, (fraction) => setProgress(Math.round(fraction * 100)))
-      toast.success(`${copies} label dikirim ke printer`)
+      if (usbPrinter) {
+        try {
+          await printRaw(usbPrinter, job, `label-${code}`)
+        } catch (failed) {
+          throw new Error(
+            `Cetak lewat kabel gagal (QZ Tray belum jalan?): ${failed instanceof Error ? failed.message : String(failed)}`,
+          )
+        }
+        toast.success(`${copies} label dikirim ke ${usbPrinter}`)
+      } else {
+        await sendToPrinter(job, (fraction) => setProgress(Math.round(fraction * 100)))
+        toast.success(`${copies} label dikirim ke printer`)
+      }
       setOpen(false)
     } catch (caught) {
       if (caught instanceof PrintCancelledError) return
@@ -73,8 +88,10 @@ export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelD
         <DialogHeader>
           <DialogTitle>Label WO {code}</DialogTitle>
           <DialogDescription>
-            Printer label Bluetooth (TSPL), kertas 40×30 mm. Kode WO besar, semua ukuran di
-            bawahnya.
+            {usbPrinter
+              ? `Lewat kabel USB ke ${usbPrinter}, kertas 40×30 mm.`
+              : 'Lewat Bluetooth ke printer label, kertas 40×30 mm.'}{' '}
+            Kode WO besar, semua ukuran di bawahnya.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -101,9 +118,15 @@ export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelD
               className="h-11 w-24 text-center font-mono"
             />
           </div>
-          {!isBluetoothAvailable() && (
+          {!usbPrinter && !isBluetoothAvailable() && (
             <p className="text-sm text-warning">
               Browser ini tidak bisa Bluetooth. Pakai Chrome atau Edge di HP Android atau PC.
+            </p>
+          )}
+          {!usbPrinter && (
+            <p className="text-muted-foreground text-xs">
+              Di PC yang printer labelnya dicolok kabel USB, pilih printer itu di Kalibrasi Cetak →
+              Cetak langsung → Label WO, supaya tidak perlu Bluetooth.
             </p>
           )}
           {error && (
