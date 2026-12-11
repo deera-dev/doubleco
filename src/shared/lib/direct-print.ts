@@ -9,7 +9,8 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { callAction } from '@/shared/lib/bff-action'
 
-export type PrinterGroup = 'sewing_card' | 'work_order_card' | 'thp' | 'report'
+/** `label`: the 40×30 TSPL label printer on USB, which takes raw printer commands, not a PDF. */
+export type PrinterGroup = 'sewing_card' | 'work_order_card' | 'thp' | 'report' | 'label'
 
 export interface DirectPrintSettings {
   enabled: boolean
@@ -105,6 +106,18 @@ function toBase64(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })
+}
+
+/**
+ * Sends printer commands as they are (TSPL for the label printer) to a printer installed on this
+ * PC: the same bytes the Bluetooth path sends, over the printer's own USB cable.
+ */
+export async function printRaw(printer: string, bytes: Uint8Array, jobName: string) {
+  const qz = await connectedQz()
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  const config = qz.configs.create(printer, { jobName })
+  await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: btoa(binary) }])
 }
 
 /**

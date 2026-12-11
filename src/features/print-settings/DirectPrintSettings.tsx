@@ -12,6 +12,7 @@ const groups: { group: PrinterGroup; label: string; paper: string }[] = [
   { group: 'work_order_card', label: 'Kartu WO', paper: 'kertas 12×15 cm' },
   { group: 'thp', label: 'THP (printer rangkap)', paper: 'kertas 24×27,7 cm' },
   { group: 'report', label: 'Laporan rekap', paper: 'kertas A4' },
+  { group: 'label', label: 'Label WO (TSPL)', paper: 'printer label 40×30 lewat kabel USB' },
 ]
 
 type Connection =
