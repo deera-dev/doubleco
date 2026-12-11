@@ -25,7 +25,7 @@ describe('label printer jobs', () => {
     expect(job.endsWith('PRINT 1,3\r\n')).toBe(true)
   })
 
-  it('sends one job per size, one after the other', () => {
+  it('joins jobs in order', () => {
     const midi = buildTsplJob(grayToBitmap(gray, 16, 2), 2)
     const long = buildTsplJob(grayToBitmap(gray, 16, 2), 1)
     const all = text(concatJobs([midi, long]))

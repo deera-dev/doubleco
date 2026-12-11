@@ -3,8 +3,9 @@ import { LABEL_H, LABEL_W } from '@/shared/lib/label-printer/jobs'
 
 const FONT = (size: number) => `bold ${size}px Arial, Helvetica, Roboto, sans-serif`
 const PAD = 8
-/** Bottom strip for the size line. */
-const SIZE_H = 44
+/** Size text: at most this big, and at least this big before it wraps to a second line. */
+const SIZE_MAX = 30
+const SIZE_MIN_ONE_LINE = 20
 
 /** "WO_W-133 BLS" → "W-133 BLS": the prefix is the same on every label, so it leaves room. */
 export function labelCode(workOrderNumber: string): string {
@@ -44,10 +45,29 @@ function layoutCode(
   return best
 }
 
-/** Mini WO label, 40 × 30 mm: the WO code as big as the paper allows, the size small below. */
+/** All sizes of the WO on one or two lines: "MIDI · LONG · JUMBO". */
+function layoutSizes(ctx: CanvasRenderingContext2D, sizes: string[], maxWidth: number) {
+  const join = (part: string[]) => part.join(' · ').toUpperCase()
+  const oneLine = [join(sizes)]
+  const oneSize = Math.min(fitFont(ctx, oneLine, maxWidth, SIZE_MAX * 1.05), SIZE_MAX)
+  if (oneSize >= SIZE_MIN_ONE_LINE || sizes.length < 2) return { lines: oneLine, size: oneSize }
+  const half = Math.ceil(sizes.length / 2)
+  const lines = [join(sizes.slice(0, half)), join(sizes.slice(half))]
+  return { lines, size: Math.min(fitFont(ctx, lines, maxWidth, SIZE_MAX * 2 * 1.05), SIZE_MAX) }
+}
+
+export interface WorkOrderLabel {
+  code: string
+  sizes: string[]
+}
+
+/**
+ * Mini WO label, 40 × 30 mm, one per WO: the WO code as big as the paper allows, every size of
+ * the WO small below it.
+ */
 export function drawWorkOrderLabel(
   canvas: HTMLCanvasElement,
-  { code, size }: { code: string; size: string },
+  { code, sizes }: WorkOrderLabel,
 ): CanvasRenderingContext2D {
   canvas.width = LABEL_W
   canvas.height = LABEL_H
@@ -59,7 +79,11 @@ export function drawWorkOrderLabel(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
-  const codeHeight = LABEL_H - SIZE_H - PAD * 2
+  const sizeLayout = sizes.length > 0 ? layoutSizes(ctx, sizes, LABEL_W - PAD * 2) : null
+  const sizeHeight = sizeLayout
+    ? Math.ceil(sizeLayout.size * 1.1 * sizeLayout.lines.length) + 14
+    : 0
+  const codeHeight = LABEL_H - sizeHeight - PAD * 2
   const layout = layoutCode(ctx, code.toUpperCase(), LABEL_W - PAD * 2, codeHeight)
   ctx.font = FONT(layout.size)
   const lineHeight = layout.size * 1.05
@@ -68,23 +92,27 @@ export function drawWorkOrderLabel(
     ctx.fillText(line, LABEL_W / 2, top + lineHeight * (index + 0.5))
   })
 
-  // A thin rule, then the size.
-  ctx.fillRect(PAD * 3, LABEL_H - SIZE_H - 2, LABEL_W - PAD * 6, 3)
-  const sizeText = size.toUpperCase()
-  const sizeFont = fitFont(ctx, [sizeText], LABEL_W - PAD * 2, SIZE_H - 12)
-  ctx.font = FONT(Math.min(sizeFont, 30))
-  ctx.fillText(sizeText, LABEL_W / 2, LABEL_H - SIZE_H / 2)
+  if (sizeLayout) {
+    // A thin rule, then the sizes.
+    ctx.fillRect(PAD * 3, LABEL_H - sizeHeight - 2, LABEL_W - PAD * 6, 3)
+    ctx.font = FONT(sizeLayout.size)
+    const sizeLine = sizeLayout.size * 1.1
+    const sizeTop = LABEL_H - sizeHeight + 8
+    sizeLayout.lines.forEach((line, index) => {
+      ctx.fillText(line, LABEL_W / 2, sizeTop + sizeLine * (index + 0.5))
+    })
+  }
   return ctx
 }
 
-export function workOrderLabelDataUrl(label: { code: string; size: string }): string {
+export function workOrderLabelDataUrl(label: WorkOrderLabel): string {
   const canvas = document.createElement('canvas')
   drawWorkOrderLabel(canvas, label)
   return canvas.toDataURL('image/png')
 }
 
 /** TSPL bitmap of one label. */
-export function workOrderLabelBitmap(label: { code: string; size: string }) {
+export function workOrderLabelBitmap(label: WorkOrderLabel) {
   const canvas = document.createElement('canvas')
   const ctx = drawWorkOrderLabel(canvas, label)
   const { data } = ctx.getImageData(0, 0, LABEL_W, LABEL_H)
