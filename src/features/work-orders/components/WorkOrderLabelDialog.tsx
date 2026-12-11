@@ -6,7 +6,6 @@ import {
   workOrderLabelBitmap,
   workOrderLabelDataUrl,
 } from '@/features/work-orders/lib/wo-label'
-import { SegmentedControl } from '@/shared/components/SegmentedControl'
 import { Button } from '@/shared/components/ui/button'
 import {
   Dialog,
@@ -18,49 +17,12 @@ import {
   DialogTrigger,
 } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
-import { centerBitmapInWidth } from '@/shared/lib/label-printer/bitmap'
 import {
   isBluetoothAvailable,
   PrintCancelledError,
   sendToPrinter,
 } from '@/shared/lib/label-printer/ble'
-import {
-  buildEscPosJob,
-  buildTsplJob,
-  clampCopies,
-  concatJobs,
-  ESCPOS_PAPER_WIDTHS,
-  type EscPosPaper,
-  PRINTER_PROTOCOLS,
-  type PrinterProtocol,
-} from '@/shared/lib/label-printer/jobs'
-
-const SETTINGS_KEY = 'doubleco.label-printer'
-
-interface LabelSettings {
-  protocol: PrinterProtocol
-  escposPaper: EscPosPaper
-}
-
-function readSettings(): LabelSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as LabelSettings | null
-    return {
-      protocol: saved?.protocol === 'escpos' ? 'escpos' : 'tspl',
-      escposPaper: saved?.escposPaper === '80' ? '80' : '40',
-    }
-  } catch {
-    return { protocol: 'tspl', escposPaper: '40' }
-  }
-}
-
-function saveSettings(settings: LabelSettings) {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-  } catch {
-    // Kept for this visit only.
-  }
-}
+import { buildTsplJob, clampCopies, concatJobs } from '@/shared/lib/label-printer/jobs'
 
 interface WorkOrderLabelDialogProps {
   workOrderNumber: string
@@ -74,44 +36,30 @@ interface WorkOrderLabelDialogProps {
 export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelDialogProps) {
   const code = labelCode(workOrderNumber)
   const [open, setOpen] = useState(false)
-  const [settings, setSettings] = useState(readSettings)
   const [copies, setCopies] = useState<Record<string, number>>({})
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const rows = sizes.map((size) => ({ size, qty: copies[size] ?? 1 }))
   const total = rows.reduce((sum, row) => sum + row.qty, 0)
-  const preview = useMemo(
-    () => (open && sizes[0] ? workOrderLabelDataUrl({ code, size: sizes[0] }) : null),
+  // A preview for every size, so a WO with several sizes shows each of its labels.
+  const previews = useMemo(
+    () =>
+      open
+        ? Object.fromEntries(sizes.map((size) => [size, workOrderLabelDataUrl({ code, size })]))
+        : {},
     [open, code, sizes],
   )
-
-  const update = (next: Partial<LabelSettings>) => {
-    const merged = { ...settings, ...next }
-    setSettings(merged)
-    saveSettings(merged)
-  }
 
   const print = async () => {
     setError(null)
     setProgress(0)
     try {
-      const isEscPos = settings.protocol === 'escpos'
+      // One job per size: its own bitmap, printed as many times as asked.
       const jobs = rows
         .filter((row) => row.qty > 0)
-        .map((row) => {
-          const bitmap = workOrderLabelBitmap({ code, size: row.size }, isEscPos)
-          return isEscPos
-            ? buildEscPosJob(
-                centerBitmapInWidth(bitmap, ESCPOS_PAPER_WIDTHS[settings.escposPaper].dots),
-                row.qty,
-              )
-            : buildTsplJob(bitmap, row.qty)
-        })
+        .map((row) => buildTsplJob(workOrderLabelBitmap({ code, size: row.size }), row.qty))
       if (jobs.length === 0) throw new Error('Jumlah label masih 0.')
-      await sendToPrinter(concatJobs(jobs), {
-        reconnectEachTime: isEscPos,
-        onProgress: (fraction) => setProgress(Math.round(fraction * 100)),
-      })
+      await sendToPrinter(concatJobs(jobs), (fraction) => setProgress(Math.round(fraction * 100)))
       toast.success(`${total} label dikirim ke printer`)
       setOpen(false)
     } catch (caught) {
@@ -134,55 +82,27 @@ export function WorkOrderLabelDialog({ workOrderNumber, sizes }: WorkOrderLabelD
         <DialogHeader>
           <DialogTitle>Label WO {code}</DialogTitle>
           <DialogDescription>
-            Printer label Bluetooth, kertas 40×30 mm. Satu label per ukuran.
+            Printer label Bluetooth (TSPL), kertas 40×30 mm. Satu label untuk setiap ukuran WO,
+            jumlahnya bisa diatur per ukuran.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          {preview && (
-            <div className="flex justify-center">
-              <img
-                src={preview}
-                alt={`Pratinjau label ${code}`}
-                className="w-60 rounded-md border bg-white"
-              />
-            </div>
-          )}
-          <SegmentedControl
-            label="Jenis printer"
-            value={settings.protocol}
-            onChange={(protocol) => update({ protocol })}
-            className="w-full"
-            options={(Object.keys(PRINTER_PROTOCOLS) as PrinterProtocol[]).map((value) => ({
-              value,
-              label: PRINTER_PROTOCOLS[value],
-            }))}
-          />
-          {settings.protocol === 'escpos' && (
-            <div className="space-y-1">
-              <SegmentedControl
-                label="Lebar kertas"
-                value={settings.escposPaper}
-                onChange={(escposPaper) => update({ escposPaper })}
-                className="w-full"
-                options={(Object.keys(ESCPOS_PAPER_WIDTHS) as EscPosPaper[]).map((value) => ({
-                  value,
-                  label: ESCPOS_PAPER_WIDTHS[value].label,
-                }))}
-              />
-              <p className="text-muted-foreground text-xs">
-                Pilih lebar kertas yang terpasang supaya label tercetak di tengah.
-              </p>
-            </div>
-          )}
           {sizes.length === 0 ? (
             <p className="text-muted-foreground text-sm">WO ini belum punya ukuran.</p>
           ) : (
             <ul className="divide-y rounded-2xl border">
               {rows.map((row) => (
                 <li key={row.size} className="flex items-center gap-3 px-3 py-2.5">
+                  {previews[row.size] && (
+                    <img
+                      src={previews[row.size]}
+                      alt={`Pratinjau label ${code} ${row.size}`}
+                      className="w-24 shrink-0 rounded-sm border bg-white"
+                    />
+                  )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-sm">{code}</span>
-                    <span className="block text-muted-foreground text-xs">{row.size}</span>
+                    <span className="block font-semibold text-sm">{row.size}</span>
+                    <span className="block text-muted-foreground text-xs">jumlah label</span>
                   </span>
                   <Input
                     type="number"

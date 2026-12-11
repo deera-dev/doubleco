@@ -83,10 +83,10 @@ export function workOrderLabelDataUrl(label: { code: string; size: string }): st
   return canvas.toDataURL('image/png')
 }
 
-/** Printer bitmap of one label; `invert` for ESC/POS (bit 1 = black). */
-export function workOrderLabelBitmap(label: { code: string; size: string }, invert: boolean) {
+/** TSPL bitmap of one label. */
+export function workOrderLabelBitmap(label: { code: string; size: string }) {
   const canvas = document.createElement('canvas')
   const ctx = drawWorkOrderLabel(canvas, label)
   const { data } = ctx.getImageData(0, 0, LABEL_W, LABEL_H)
-  return grayToBitmap(rgbaToGray(data, LABEL_W, LABEL_H), LABEL_W, LABEL_H, { invert })
+  return grayToBitmap(rgbaToGray(data, LABEL_W, LABEL_H), LABEL_W, LABEL_H)
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { centerBitmapInWidth, grayToBitmap } from '@/shared/lib/label-printer/bitmap'
-import { buildEscPosJob, buildTsplJob, clampCopies } from '@/shared/lib/label-printer/jobs'
+import { grayToBitmap } from '@/shared/lib/label-printer/bitmap'
+import { buildTsplJob, clampCopies, concatJobs } from '@/shared/lib/label-printer/jobs'
 
 const text = (bytes: Uint8Array) => String.fromCharCode(...bytes)
 
@@ -14,14 +14,7 @@ describe('label printer jobs', () => {
   ])
 
   it('packs TSPL bitmaps with 0 = black', () => {
-    const bitmap = grayToBitmap(gray, 16, 2)
-    expect([...bitmap.bytes]).toEqual([0x00, 0xff, 0x00, 0xff])
-    expect(bitmap.whiteByte).toBe(0xff)
-  })
-
-  it('packs ESC/POS bitmaps with 1 = black', () => {
-    const bitmap = grayToBitmap(gray, 16, 2, { invert: true })
-    expect([...bitmap.bytes]).toEqual([0xff, 0x00, 0xff, 0x00])
+    expect([...grayToBitmap(gray, 16, 2).bytes]).toEqual([0x00, 0xff, 0x00, 0xff])
   })
 
   it('builds a TSPL job for 40 × 30 mm with the copy count', () => {
@@ -32,18 +25,13 @@ describe('label printer jobs', () => {
     expect(job.endsWith('PRINT 1,3\r\n')).toBe(true)
   })
 
-  it('repeats the ESC/POS raster once per copy', () => {
-    const one = buildEscPosJob(grayToBitmap(gray, 16, 2, { invert: true }), 1)
-    expect(buildEscPosJob(grayToBitmap(gray, 16, 2, { invert: true }), 2).length).toBe(
-      one.length * 2,
-    )
-    expect([...one.slice(0, 10)]).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 2, 0, 2, 0])
-  })
-
-  it('centres a label on wider paper', () => {
-    const wide = centerBitmapInWidth(grayToBitmap(gray, 16, 2, { invert: true }), 32)
-    expect(wide.widthBytes).toBe(4)
-    expect([...wide.bytes.slice(0, 4)]).toEqual([0x00, 0xff, 0x00, 0x00])
+  it('sends one job per size, one after the other', () => {
+    const midi = buildTsplJob(grayToBitmap(gray, 16, 2), 2)
+    const long = buildTsplJob(grayToBitmap(gray, 16, 2), 1)
+    const all = text(concatJobs([midi, long]))
+    expect(all.match(/PRINT 1,/g)).toHaveLength(2)
+    expect(all).toContain('PRINT 1,2')
+    expect(all.endsWith('PRINT 1,1\r\n')).toBe(true)
   })
 
   it('keeps copies between 0 and 999', () => {

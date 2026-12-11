@@ -38,7 +38,7 @@ interface BleNavigator {
 
 /**
  * Serial-over-BLE services cheap thermal printers use: FF00 (most label printers), FFE0 (HM-10
- * modules) and the ISSC/Microchip transparent UART (e.g. CASHCOW CT-321B). The writable
+ * modules) and the ISSC/Microchip transparent UART. The writable
  * characteristic is found inside, not hard-coded.
  */
 const CANDIDATE_SERVICES = [
@@ -207,22 +207,12 @@ async function write(
   }
 }
 
-/**
- * Connects (or reuses the link) and sends one print job. ESC/POS combo printers sometimes go
- * quiet on a second job over the same link, so they are disconnected after every print.
- */
-export async function sendToPrinter(
-  bytes: Uint8Array,
-  {
-    reconnectEachTime = false,
-    onProgress,
-  }: { reconnectEachTime?: boolean; onProgress?: (fraction: number) => void } = {},
-) {
+/** Connects (or reuses the link) and sends one print job. */
+export async function sendToPrinter(bytes: Uint8Array, onProgress?: (fraction: number) => void) {
   try {
     const { characteristic } = await connect()
     await write(characteristic, bytes, onProgress)
-    if (reconnectEachTime) disconnectPrinter()
-    else scheduleIdleDisconnect()
+    scheduleIdleDisconnect()
   } catch (error) {
     disconnectPrinter()
     throw error
