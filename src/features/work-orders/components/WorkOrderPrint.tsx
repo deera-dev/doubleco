@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { useDocumentPrint } from '@/features/print-settings/use-document-print'
 import { useWorkOrderPrint } from '@/features/work-orders/api/queries'
 import type { PrintData } from '@/features/work-orders/api/schema'
+import { WorkOrderLabelDialog } from '@/features/work-orders/components/WorkOrderLabelDialog'
 import { formatWorkOrderDate } from '@/features/work-orders/lib/status'
 import { MaryamLogo } from '@/shared/components/MaryamLogo'
 import { PrintToolbar } from '@/shared/components/PrintToolbar'
@@ -190,6 +191,16 @@ export function WorkOrderPrint({ id }: { id: string }) {
         printerGroup="work_order_card"
         {...printLog}
       />
+      {print.data && (
+        // After the paper card: the same WO as a small sticker for the label printer.
+        <div className="flex flex-wrap items-center justify-center gap-3 px-6 pt-4 print:hidden">
+          <p className="text-muted-foreground text-sm">Versi label kecil, tanpa foto:</p>
+          <WorkOrderLabelDialog
+            workOrderNumber={print.data.workOrder.number}
+            sizes={print.data.workOrder.sizes}
+          />
+        </div>
+      )}
       <div className="flex justify-center p-6 print:p-0">
         {print.isPending ? (
           <div className="wo-card-sheet animate-pulse rounded-lg bg-surface-hover" />
