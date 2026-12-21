@@ -30,8 +30,11 @@ jobs:
       - name: Set up Supabase CLI
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != ''
         uses: supabase/setup-cli@v1
+        # A fixed version: "latest" asks the GitHub API which release that is, and that call is
+        # rate limited (the deploy of 21 Dec failed on it). 3.0.0 is the version the last good
+        # deploy ran; it accepts --project-ref, --use-api and --yes as used below.
         with:
-          version: latest
+          version: 3.0.0
 
       - name: Deploy all functions
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != ''
