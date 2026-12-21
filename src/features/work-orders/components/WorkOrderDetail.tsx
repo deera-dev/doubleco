@@ -11,6 +11,7 @@ import type { WorkOrder } from '@/features/work-orders/api/schema'
 import { CmtPrices } from '@/features/work-orders/components/CmtPrices'
 import { CutResults } from '@/features/work-orders/components/CutResults'
 import { SamplePhoto } from '@/features/work-orders/components/SamplePhoto'
+import { WageRateField } from '@/features/work-orders/components/WageRateField'
 import { WorkOrderDialogs } from '@/features/work-orders/components/WorkOrderDialogs'
 import { formatWorkOrderDate, workOrderStatusMeta } from '@/features/work-orders/lib/status'
 import { useWorkOrdersUiStore } from '@/features/work-orders/store'
@@ -220,6 +221,10 @@ function Details({ workOrder }: { workOrder: WorkOrder }) {
         <dt className="text-muted-foreground text-xs">Info lanjutan</dt>
         <dd className="text-sm">{workOrder.additionalInfo ?? '—'}</dd>
       </div>
+      <WageRateField
+        key={`${workOrder.wageRate ?? 'standard'}-${workOrder.category}`}
+        workOrder={workOrder}
+      />
       <CmtPrices workOrder={workOrder} />
     </section>
   )

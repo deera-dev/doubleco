@@ -41,6 +41,11 @@ export const useUpdateWorkOrder = () =>
     callAction('work-orders', 'update', savedIdSchema, input),
   )
 
+export const useSetWorkOrderWageRate = () =>
+  useWorkOrderAction((input: { id: string; rate: number | null }) =>
+    callAction('work-orders', 'set_wage_rate', countSchema, input),
+  )
+
 export const useAddWorkOrderItems = () =>
   useWorkOrderAction((input: { id: string; sizes: string[]; colors: string[] }) =>
     callAction('work-orders', 'add_items', savedIdSchema, input),
