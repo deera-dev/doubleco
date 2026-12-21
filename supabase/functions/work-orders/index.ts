@@ -21,6 +21,7 @@ interface WorkOrderRow {
   change_notes: string | null
   additional_info: string | null
   sample_photo_public_id: string | null
+  wage_rate: number | null
   status: (typeof statusValues)[number]
   created_at: string
   product_id: string
@@ -47,7 +48,7 @@ interface WorkOrderRow {
 
 const workOrderSelect = `
   id, number, ordered_on, pattern_id, fabric_combination_id, change_status, change_notes,
-  additional_info, sample_photo_public_id, status, created_at, product_id, fabric_id, cutter_id,
+  additional_info, sample_photo_public_id, wage_rate, status, created_at, product_id, fabric_id, cutter_id,
   products(code, name, wage_category), patterns(code), cutters(name),
   fabric_series_id, series:fabric_series(name),
   fabric:fabrics!work_orders_fabric_id_fkey(name),
@@ -106,6 +107,8 @@ function shape(row: WorkOrderRow) {
     changeStatus: row.change_status,
     changeNotes: row.change_notes,
     additionalInfo: row.additional_info,
+    // The WO's own wage per pcs; null means the S/M/L rate of its category.
+    wageRate: row.wage_rate === null ? null : Number(row.wage_rate),
     sizes: unique(sizes.map((size) => size.name)),
     colors: unique(items.flatMap((item) => (item.colorName ? [item.colorName] : []))).sort(),
     items,
@@ -558,6 +561,18 @@ const thpData = defineAction({
   },
 })
 
+/** The WO's own wage per pcs (null: back to the S/M/L rate). Unpaid cards follow at once. */
+const setWageRate = defineAction({
+  input: z.object({ id: uuid, rate: z.number().int().positive().max(10_000_000).nullable() }),
+  run: async ({ id, rate }, request) => {
+    const supabase = createUserClient(request)
+    const changed = unwrap<number>(
+      await supabase.rpc('set_work_order_wage_rate', { p_work_order_id: id, p_rate: rate }),
+    )
+    return { count: changed }
+  },
+})
+
 const photoUploadUrl = defineAction({
   input: z.object({ id: uuid, contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']) }),
   run: async ({ id, contentType }, request) => {
@@ -615,6 +630,7 @@ serveActions({
   force_delete: forceDelete,
   print: printData,
   thp: thpData,
+  set_wage_rate: setWageRate,
   photo_upload_url: photoUploadUrl,
   set_photo: setPhoto,
   remove_photo: removePhoto,

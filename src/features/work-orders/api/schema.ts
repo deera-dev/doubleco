@@ -37,6 +37,8 @@ export const workOrderSchema = z.object({
   changeStatus: changeStatusSchema,
   changeNotes: z.string().nullable(),
   additionalInfo: z.string().nullable(),
+  /** The WO's own wage per pcs; null = the S/M/L rate of its category. */
+  wageRate: z.number().nullable().default(null),
   sizes: z.array(z.string()),
   colors: z.array(z.string()),
   items: z.array(workOrderItemSchema),
